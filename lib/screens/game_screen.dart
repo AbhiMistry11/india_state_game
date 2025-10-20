@@ -15,6 +15,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   final FirebaseService _service = FirebaseService();
+  bool _wasActive = false;
 
   @override
   void initState() {
@@ -27,6 +28,14 @@ class _GameScreenState extends State<GameScreen> {
   Widget build(BuildContext context) {
     final gp = context.watch<GameProvider>();
     final user = FirebaseAuth.instance.currentUser;
+
+    // Detect transition from active -> ended to show game over dialog
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_wasActive && !gp.isActive) {
+        _showGameOverDialog(gp, user);
+      }
+      _wasActive = gp.isActive;
+    });
 
     return Scaffold(
       appBar: AppBar(
@@ -64,36 +73,74 @@ class _GameScreenState extends State<GameScreen> {
               padding: const EdgeInsets.all(12),
               color: Colors.blue.withOpacity(0.08),
               child: Text(
-                'Find: ${gp.currentQuestion}',
+                'Find: ${gp.toDisplayName(gp.currentQuestion)}',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
         ],
       ),
-      bottomNavigationBar: gp.isActive || user == null
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: FilledButton.icon(
-                  onPressed: () async {
-                    await _service.saveScore(
-                      userId: user.uid,
-                      name: user.displayName ?? 'Player',
-                      score: gp.score,
-                      timeSec: 120 - gp.remainingSeconds,
-                    );
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Score saved')),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.save),
-                  label: const Text('Save Score'),
+      bottomNavigationBar: null,
+    );
+  }
+
+  void _showGameOverDialog(GameProvider gp, User? user) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        final elapsed = 120 - gp.remainingSeconds;
+        return AlertDialog(
+          title: const Text('Game Over!'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Final Score: ${gp.score}')
+            , Text('Time: ${elapsed}s'),
+              if (gp.wrongAnswers.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text('States you missed:'),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 120,
+                  child: ListView(
+                    children: gp.wrongAnswers
+                        .map((id) => Text('- ${gp.toDisplayName(id)}'))
+                        .toList(),
+                  ),
                 ),
-              ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                gp.start();
+              },
+              child: const Text('Play Again'),
             ),
+            if (user != null)
+              FilledButton.icon(
+                onPressed: () async {
+                  await _service.saveScore(
+                    userId: user.uid,
+                    name: user.displayName ?? 'Player',
+                    score: gp.score,
+                    timeSec: elapsed,
+                  );
+                  if (!mounted) return;
+                  Navigator.of(context).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Score saved')),
+                  );
+                },
+                icon: const Icon(Icons.save),
+                label: const Text('Save Score'),
+              ),
+          ],
+        );
+      },
     );
   }
 }

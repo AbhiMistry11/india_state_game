@@ -12,6 +12,8 @@ class GameProvider extends ChangeNotifier {
   String currentQuestion = '';
   List<String> questionPool = [];
   List<String> wrongAnswers = [];
+  String? lastTappedId;
+  bool? lastTapCorrect;
 
   Timer? _timer;
 
@@ -43,6 +45,8 @@ class GameProvider extends ChangeNotifier {
     lives = 3;
     remainingSeconds = 120;
     wrongAnswers = [];
+    lastTappedId = null;
+    lastTapCorrect = null;
     _nextQuestion();
 
     _timer?.cancel();
@@ -76,10 +80,14 @@ class GameProvider extends ChangeNotifier {
     if (!isActive) return;
     if (stateId == currentQuestion) {
       score += 10;
+      lastTappedId = stateId;
+      lastTapCorrect = true;
       _nextQuestion();
     } else {
       lives -= 1;
       wrongAnswers.add(currentQuestion);
+      lastTappedId = stateId;
+      lastTapCorrect = false;
       if (lives <= 0) {
         end();
       } else {
@@ -87,6 +95,19 @@ class GameProvider extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  String toDisplayName(String stateId) {
+    if (stateId.startsWith('IN-')) {
+      final raw = stateId.substring(3).replaceAll('-', ' ');
+      final words = raw.split(' ');
+      return words
+          .map((w) => w.isEmpty
+              ? w
+              : (w[0].toUpperCase() + (w.length > 1 ? w.substring(1).toLowerCase() : '')))
+          .join(' ');
+    }
+    return stateId;
   }
 
   String _mapNameToId(String name) {
